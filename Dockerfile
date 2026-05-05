@@ -7,7 +7,7 @@ COPY src ./src
 RUN mvn package -DskipTests -q
 
 # Stage 2: run
-FROM eclipse-temurin:17-jre-alpine
+FROM eclipse-temurin:17-jre-jammy
 WORKDIR /app
 COPY --from=build /app/target/vecna-0.0.1-SNAPSHOT.jar app.jar
 ENTRYPOINT ["java", "-Djava.net.preferIPv4Stack=true", "-jar", "app.jar"]
