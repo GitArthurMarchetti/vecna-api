@@ -3,7 +3,9 @@ package com.arthur.vecna.dto;
 import com.arthur.vecna.model.MediaItem;
 import com.arthur.vecna.model.MediaType;
 
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 public record RecommendationResponse(
         UUID id,
@@ -12,9 +14,14 @@ public record RecommendationResponse(
         String summary,
         String posterUrl,
         Double rating,
-        Integer releaseYear
+        Integer releaseYear,
+        Set<String> genres
 ) {
     public static RecommendationResponse from(MediaItem item) {
+        Set<String> genreNames = item.getGenres() != null
+                ? item.getGenres().stream().map(g -> g.getName()).collect(Collectors.toSet())
+                : Set.of();
+
         return new RecommendationResponse(
                 item.getId(),
                 item.getTitle(),
@@ -22,7 +29,8 @@ public record RecommendationResponse(
                 item.getSummary(),
                 item.getPosterUrl(),
                 item.getRating(),
-                item.getReleaseYear()
+                item.getReleaseYear(),
+                genreNames
         );
     }
 }

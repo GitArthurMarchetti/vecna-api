@@ -1,15 +1,24 @@
 package com.arthur.vecna.service;
 
+import com.arthur.vecna.dto.TmdbGenreListResponse;
 import com.arthur.vecna.dto.TmdbMovieResponse;
 import com.arthur.vecna.dto.TmdbPopularResponse;
+import com.arthur.vecna.model.Genre;
 import com.arthur.vecna.model.MediaItem;
 import com.arthur.vecna.model.MediaType;
+import com.arthur.vecna.repo.GenreRepository;
 import com.arthur.vecna.repo.MediaItemRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
+
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class TmdbService {
@@ -18,22 +27,27 @@ public class TmdbService {
 
     private final WebClient tmdbWebClient;
     private final MediaItemRepository repository;
+    private final GenreRepository genreRepository;
     private final EmbeddingService embeddingService;
 
-    public TmdbService(WebClient tmdbWebClient, MediaItemRepository repository, EmbeddingService embeddingService) {
+    public TmdbService(WebClient tmdbWebClient, MediaItemRepository repository,
+                       GenreRepository genreRepository, EmbeddingService embeddingService) {
         this.tmdbWebClient = tmdbWebClient;
         this.repository = repository;
+        this.genreRepository = genreRepository;
         this.embeddingService = embeddingService;
     }
 
     public int fetchAndSavePopularMovies(int pages) {
-        int saved = 0;
+        Map<Integer, String> genreMap = fetchGenreMap();
+        log.info("Mapa de gêneros TMDB carregado: {} gêneros", genreMap.size());
 
+        int saved = 0;
         for (int page = 1; page <= pages; page++) {
             TmdbPopularResponse response;
             try {
                 response = tmdbWebClient.get()
-                        .uri("/movie/popular?language=pt-BR&page=" + page)
+                        .uri("/movie/popular?language=en-US&page=" + page)
                         .retrieve()
                         .bodyToMono(TmdbPopularResponse.class)
                         .block();
@@ -53,9 +67,15 @@ public class TmdbService {
             for (TmdbMovieResponse movie : response.results()) {
                 if (repository.existsByExternalIdAndType(movie.id(), MediaType.MOVIE)) continue;
 
-                String textToEmbed = (movie.overview() != null && !movie.overview().isBlank())
-                        ? movie.overview()
-                        : movie.title();
+                List<String> genreNames = movie.genreIds() != null
+                        ? movie.genreIds().stream()
+                                .map(genreMap::get)
+                                .filter(name -> name != null)
+                                .collect(Collectors.toList())
+                        : Collections.emptyList();
+
+                Set<Genre> genres = resolveGenres(genreNames);
+                String textToEmbed = buildEmbeddingText(genreNames, movie.overview(), movie.title());
 
                 try {
                     repository.save(MediaItem.builder()
@@ -68,6 +88,7 @@ public class TmdbService {
                                     : null)
                             .rating(movie.voteAverage())
                             .releaseYear(parseYear(movie.releaseDate()))
+                            .genres(genres)
                             .embedding(embeddingService.embed(textToEmbed))
                             .build());
                     saved++;
@@ -80,6 +101,37 @@ public class TmdbService {
         }
 
         return saved;
+    }
+
+    private Map<Integer, String> fetchGenreMap() {
+        try {
+            TmdbGenreListResponse response = tmdbWebClient.get()
+                    .uri("/genre/movie/list?language=en-US")
+                    .retrieve()
+                    .bodyToMono(TmdbGenreListResponse.class)
+                    .block();
+
+            if (response == null || response.genres() == null) return Collections.emptyMap();
+
+            return response.genres().stream()
+                    .collect(Collectors.toMap(g -> g.id(), g -> g.name()));
+        } catch (Exception e) {
+            log.error("Erro ao buscar mapa de gêneros do TMDB: {}", e.getMessage(), e);
+            return Collections.emptyMap();
+        }
+    }
+
+    private Set<Genre> resolveGenres(List<String> names) {
+        return names.stream()
+                .map(name -> genreRepository.findByNameIgnoreCase(name)
+                        .orElseGet(() -> genreRepository.saveAndFlush(Genre.builder().name(name).build())))
+                .collect(Collectors.toSet());
+    }
+
+    private String buildEmbeddingText(List<String> genreNames, String overview, String title) {
+        String genrePrefix = genreNames.isEmpty() ? "" : String.join(", ", genreNames) + ". ";
+        String body = (overview != null && !overview.isBlank()) ? overview : title;
+        return genrePrefix + body;
     }
 
     private Integer parseYear(String releaseDate) {

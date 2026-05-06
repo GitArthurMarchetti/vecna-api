@@ -16,14 +16,17 @@ public interface MediaItemRepository extends JpaRepository<MediaItem, UUID> {
     boolean existsByExternalIdAndType(Integer externalId, MediaType type);
     boolean existsByType(MediaType type);
 
-    // Retorna só os IDs para evitar que o driver JDBC tente converter o tipo `vector` para float[]
+    // Score combinado: 70% similaridade semântica (embedding com gêneros) + 30% qualidade (rating)
+    // TODO: quando interações de usuário forem implementadas, substituir o peso 0.3 fixo
+    //       por um peso dinâmico baseado no histórico do usuário (ex: usuário que prefere
+    //       notas altas recebe coeficiente maior para o fator de rating).
     @Query(value = """
             SELECT m.id::text FROM media_items m
             WHERE m.id != CAST(:id AS uuid)
               AND m.embedding IS NOT NULL
-            ORDER BY m.embedding <=> (
-                SELECT embedding FROM media_items WHERE id = CAST(:id AS uuid)
-            )
+            ORDER BY
+              (m.embedding <=> (SELECT embedding FROM media_items WHERE id = CAST(:id AS uuid))) * 0.7
+              + (1.0 - LEAST(COALESCE(m.rating, 5.0), 10.0) / 10.0) * 0.3
             LIMIT :limit
             """, nativeQuery = true)
     List<String> findSimilarIds(@Param("id") String id, @Param("limit") int limit);

@@ -6,6 +6,9 @@ import lombok.*;
 import org.hibernate.annotations.ColumnTransformer;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 @Entity
@@ -46,6 +49,14 @@ public class MediaItem {
     @ColumnTransformer(read = "embedding::text", write = "CAST(? AS vector)")
     @Column(columnDefinition = "vector(384)")
     private float[] embedding;
+
+    @ManyToMany(fetch = FetchType.EAGER)
+    @JoinTable(
+            name = "item_genres",
+            joinColumns = @JoinColumn(name = "item_id"),
+            inverseJoinColumns = @JoinColumn(name = "genre_id")
+    )
+    private Set<Genre> genres = new HashSet<>();
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")
