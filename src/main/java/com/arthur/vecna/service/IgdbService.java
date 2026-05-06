@@ -4,9 +4,12 @@ import com.arthur.vecna.dto.IgdbGameResponse;
 import com.arthur.vecna.model.MediaItem;
 import com.arthur.vecna.model.MediaType;
 import com.arthur.vecna.repo.MediaItemRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -14,6 +17,8 @@ import java.util.List;
 
 @Service
 public class IgdbService {
+
+    private static final Logger log = LoggerFactory.getLogger(IgdbService.class);
 
     @Value("${igdb.client-id}")
     private String clientId;
@@ -32,18 +37,30 @@ public class IgdbService {
     }
 
     public int fetchAndSavePopularGames(int limit) {
-        List<IgdbGameResponse> games = igdbWebClient.post()
-                .uri("/games")
-                .header("Client-ID", clientId)
-                .header("Authorization", "Bearer " + tokenService.getToken())
-                .bodyValue("fields id,name,summary,cover.image_id,rating,first_release_date; " +
-                           "sort rating desc; where rating > 80 & rating_count > 50; limit " + limit + ";")
-                .retrieve()
-                .bodyToFlux(IgdbGameResponse.class)
-                .collectList()
-                .block();
+        List<IgdbGameResponse> games;
+        try {
+            games = igdbWebClient.post()
+                    .uri("/games")
+                    .header("Client-ID", clientId)
+                    .header("Authorization", "Bearer " + tokenService.getToken())
+                    .bodyValue("fields id,name,summary,cover.image_id,rating,first_release_date; " +
+                               "sort rating desc; where rating > 80 & rating_count > 50; limit " + limit + ";")
+                    .retrieve()
+                    .bodyToFlux(IgdbGameResponse.class)
+                    .collectList()
+                    .block();
+        } catch (WebClientResponseException e) {
+            log.error("Erro na API do IGDB: status={} body={}", e.getStatusCode(), e.getResponseBodyAsString());
+            return 0;
+        } catch (Exception e) {
+            log.error("Erro inesperado ao buscar jogos do IGDB: {}", e.getMessage(), e);
+            return 0;
+        }
 
-        if (games == null) return 0;
+        if (games == null || games.isEmpty()) {
+            log.warn("Nenhum jogo retornado pelo IGDB");
+            return 0;
+        }
 
         int saved = 0;
         for (IgdbGameResponse game : games) {
@@ -61,17 +78,21 @@ public class IgdbService {
                     ? Instant.ofEpochSecond(game.firstReleaseDate()).atZone(ZoneOffset.UTC).getYear()
                     : null;
 
-            repository.save(MediaItem.builder()
-                    .externalId(game.id())
-                    .type(MediaType.GAME)
-                    .title(game.name())
-                    .summary(game.summary())
-                    .posterUrl(posterUrl)
-                    .rating(game.rating())
-                    .releaseYear(releaseYear)
-                    .embedding(embeddingService.embed(textToEmbed))
-                    .build());
-            saved++;
+            try {
+                repository.save(MediaItem.builder()
+                        .externalId(game.id())
+                        .type(MediaType.GAME)
+                        .title(game.name())
+                        .summary(game.summary())
+                        .posterUrl(posterUrl)
+                        .rating(game.rating())
+                        .releaseYear(releaseYear)
+                        .embedding(embeddingService.embed(textToEmbed))
+                        .build());
+                saved++;
+            } catch (Exception e) {
+                log.error("Erro ao salvar jogo '{}' (externalId={}): {}", game.name(), game.id(), e.getMessage(), e);
+            }
         }
 
         return saved;

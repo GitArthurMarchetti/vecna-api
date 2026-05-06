@@ -1,7 +1,9 @@
 package com.arthur.vecna.model;
 
+import com.arthur.vecna.converter.FloatArrayVectorConverter;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.ColumnTransformer;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import java.util.UUID;
@@ -40,7 +42,8 @@ public class MediaItem {
     @Column(name = "release_year")
     private Integer releaseYear;
 
-    // Mapeamento do pgvector
+    @Convert(converter = FloatArrayVectorConverter.class)
+    @ColumnTransformer(read = "embedding::text", write = "CAST(? AS vector)")
     @Column(columnDefinition = "vector(384)")
     private float[] embedding;
 
