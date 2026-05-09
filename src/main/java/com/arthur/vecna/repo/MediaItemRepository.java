@@ -16,10 +16,10 @@ public interface MediaItemRepository extends JpaRepository<MediaItem, UUID> {
     boolean existsByExternalIdAndType(Integer externalId, MediaType type);
     boolean existsByType(MediaType type);
 
-    // Score combinado: 70% similaridade semântica (embedding com gêneros) + 30% qualidade (rating)
-    // TODO: quando interações de usuário forem implementadas, substituir o peso 0.3 fixo
-    //       por um peso dinâmico baseado no histórico do usuário (ex: usuário que prefere
-    //       notas altas recebe coeficiente maior para o fator de rating).
+    // Score  Combined score: 70% semantic similarity (embedding with genres) + 30% quality (rating)
+    // TODO: when user interactions are implemented, replace the fixed weight of 0.3
+    //      with a dynamic weight based on the user's history (e.g., a user who prefers
+    //      high scores receives a higher coefficient for the rating factor).
     @Query(value = """
             SELECT m.id::text FROM media_items m
             WHERE m.id != CAST(:id AS uuid)

@@ -26,16 +26,16 @@ public class RecommendationController {
     public ResponseEntity<List<RecommendationResponse>> getRecommendations(
             @PathVariable UUID id,
             @RequestParam(defaultValue = "5") int limit) {
-        log.info("Buscando {} recomendações para id={}", limit, id);
+        log.info("Searching {} for recommendations for id={}", limit, id);
         try {
             List<RecommendationResponse> result = recommendationService.findSimilar(id, limit);
-            log.info("Recomendações encontradas: {}", result.size());
+            log.info("Recommendations found: {}", result.size());
             return ResponseEntity.ok(result);
         } catch (IllegalArgumentException e) {
-            log.warn("Item não encontrado: id={}", id);
+            log.warn("Item not found: id={}", id);
             return ResponseEntity.notFound().build();
         } catch (Exception e) {
-            log.error("Erro ao buscar recomendações para id={}: {}", id, e.getMessage(), e);
+            log.error("Error retrieving recommendations for id={}: {}", id, e.getMessage(), e);
             return ResponseEntity.internalServerError().build();
         }
     }

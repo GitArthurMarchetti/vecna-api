@@ -19,25 +19,25 @@ public class TmdbIngestionRunner {
     @Bean
     CommandLineRunner ingestTmdb(TmdbService tmdbService, MediaItemRepository repository) {
         return args -> {
-            // Opção A: roda sempre, mas pula itens que já existem no banco (por externalId + tipo).
-            // Útil para buscar itens novos do TMDB a cada startup, ao custo de chamadas à API toda vez.
+            // Option A: always runs, but skips items that already exist in the database (by externalId + type).
+            // Useful for fetching new items from TMDB at each startup, at the cost of API calls every time.
             //
-            // log.info("Iniciando ingestão de filmes populares do TMDB (5 páginas = ~100 filmes)...");
+            // log.info("Starting ingestion of popular movies from TMDB (5 pages = ~100 movies)...");
             // int saved = tmdbService.fetchAndSavePopularMovies(5);
-            // log.info("Ingestão TMDB concluída! Filmes novos salvos: {}", saved);
+            // log.info("TMDB ingestion complete! New movies saved: {}", saved);
 
-            // Opção B: roda apenas se ainda não houver filmes no banco, evitando chamadas desnecessárias à API.
+            // Option B: runs only if there are no movies in the database yet, avoiding unnecessary API calls.
             if (repository.existsByType(MediaType.MOVIE)) {
-                log.info("Filmes já populados, pulando ingestão do TMDB.");
+                log.info("Films already populated, skipping TMDB ingestion.");
                 return;
             }
 
             try {
-                log.info("Iniciando ingestão de filmes populares do TMDB (5 páginas = ~100 filmes)...");
+                log.info("Starting to ingest popular movies from TMDB (5 pages = ~100 movies)...");
                 int saved = tmdbService.fetchAndSavePopularMovies(5);
-                log.info("Ingestão TMDB concluída! Filmes novos salvos: {}", saved);
+                log.info("TMDB ingestion complete! New movies saved: {}", saved);
             } catch (Exception e) {
-                log.error("Falha na ingestão do TMDB: {}", e.getMessage(), e);
+                log.error("Failure to ingest TMDB: {}", e.getMessage(), e);
             }
         };
     }

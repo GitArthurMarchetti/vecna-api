@@ -59,15 +59,15 @@ public class IgdbService {
                     .collectList()
                     .block();
         } catch (WebClientResponseException e) {
-            log.error("Erro na API do IGDB: status={} body={}", e.getStatusCode(), e.getResponseBodyAsString());
+            log.error("Error in the IGDB API: status={} body={}", e.getStatusCode(), e.getResponseBodyAsString());
             return 0;
         } catch (Exception e) {
-            log.error("Erro inesperado ao buscar jogos do IGDB: {}", e.getMessage(), e);
+            log.error("Unexpected error while searching for games on IGDB.: {}", e.getMessage(), e);
             return 0;
         }
 
         if (games == null || games.isEmpty()) {
-            log.warn("Nenhum jogo retornado pelo IGDB");
+            log.warn("No games returned by IGDB.");
             return 0;
         }
 
@@ -107,7 +107,7 @@ public class IgdbService {
                         .build());
                 saved++;
             } catch (Exception e) {
-                log.error("Erro ao salvar jogo '{}' (externalId={}): {}", game.name(), game.id(), e.getMessage(), e);
+                log.error("Error saving game '{}' (externalId={}): {}", game.name(), game.id(), e.getMessage(), e);
             }
         }
 

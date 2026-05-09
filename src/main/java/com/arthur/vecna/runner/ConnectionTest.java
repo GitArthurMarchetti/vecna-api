@@ -19,9 +19,9 @@ public class ConnectionTest {
         return args -> {
             try {
                 long count = repository.count();
-                log.info("Conexão com Supabase estabelecida! Itens no banco: {}", count);
+                log.info("Connection to Supabase established! Items in the database: {}", count);
             } catch (Exception e) {
-                log.error("Falha ao conectar no banco de dados: {}", e.getMessage(), e);
+                log.error("Failed to connect to the database: {}", e.getMessage(), e);
             }
         };
     }

@@ -40,7 +40,7 @@ public class TmdbService {
 
     public int fetchAndSavePopularMovies(int pages) {
         Map<Integer, String> genreMap = fetchGenreMap();
-        log.info("Mapa de gêneros TMDB carregado: {} gêneros", genreMap.size());
+        log.info("TMDB genre map loaded: {} genres", genreMap.size());
 
         int saved = 0;
         for (int page = 1; page <= pages; page++) {
@@ -52,15 +52,15 @@ public class TmdbService {
                         .bodyToMono(TmdbPopularResponse.class)
                         .block();
             } catch (WebClientResponseException e) {
-                log.error("Erro na API do TMDB — página {}: status={} body={}", page, e.getStatusCode(), e.getResponseBodyAsString());
+                log.error("TMDB API error — page {}: status={} body={}", page, e.getStatusCode(), e.getResponseBodyAsString());
                 break;
             } catch (Exception e) {
-                log.error("Erro inesperado ao buscar página {} do TMDB: {}", page, e.getMessage(), e);
+                log.error("Unexpected error fetching page {} from TMDB: {}", page, e.getMessage(), e);
                 break;
             }
 
             if (response == null || response.results() == null) {
-                log.warn("Resposta vazia do TMDB na página {}", page);
+                log.warn("Empty response from TMDB on page {}", page);
                 break;
             }
 
@@ -93,11 +93,11 @@ public class TmdbService {
                             .build());
                     saved++;
                 } catch (Exception e) {
-                    log.error("Erro ao salvar filme '{}' (externalId={}): {}", movie.title(), movie.id(), e.getMessage(), e);
+                    log.error("Error saving movie '{}' (externalId={}): {}", movie.title(), movie.id(), e.getMessage(), e);
                 }
             }
 
-            log.info("TMDB — página {}/{} processada. Total salvo até agora: {}", page, pages, saved);
+            log.info("TMDB — page {}/{} processed. Total saved so far: {}", page, pages, saved);
         }
 
         return saved;
@@ -116,7 +116,7 @@ public class TmdbService {
             return response.genres().stream()
                     .collect(Collectors.toMap(g -> g.id(), g -> g.name()));
         } catch (Exception e) {
-            log.error("Erro ao buscar mapa de gêneros do TMDB: {}", e.getMessage(), e);
+            log.error("Error fetching TMDB genre map: {}", e.getMessage(), e);
             return Collections.emptyMap();
         }
     }

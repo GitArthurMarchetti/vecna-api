@@ -19,25 +19,25 @@ public class IgdbIngestionRunner {
     @Bean
     CommandLineRunner ingestIgdb(IgdbService igdbService, MediaItemRepository repository) {
         return args -> {
-            // Opção A: roda sempre, mas pula itens que já existem no banco (por externalId + tipo).
-            // Útil para buscar jogos novos do IGDB a cada startup, ao custo de chamadas à API toda vez.
+            // Option A: always runs, but skips items that already exist in the database (by externalId + type).
+            // Useful for fetching new games from IGDB at each startup, at the cost of API calls every time.
             //
-            // log.info("Iniciando ingestão de jogos populares do IGDB...");
+            // log.info("Starting ingestion of popular games from IGDB...");
             // int saved = igdbService.fetchAndSavePopularGames(20);
-            // log.info("Ingestão IGDB concluída! Jogos novos salvos: {}", saved);
+            // log.info("IGDB ingestion complete! New games saved.: {}", saved);
 
-            // Opção B: roda apenas se ainda não houver jogos no banco, evitando chamadas desnecessárias à API.
+            // Option B: runs only if there are no games in the database yet, avoiding unnecessary API calls.
             if (repository.existsByType(MediaType.GAME)) {
-                log.info("Jogos já populados, pulando ingestão do IGDB.");
+                log.info("Games already populated, skipping IGDB ingestion.");
                 return;
             }
 
             try {
-                log.info("Iniciando ingestão de jogos populares do IGDB...");
+                log.info("Starting to consume popular games from IGDB...");
                 int saved = igdbService.fetchAndSavePopularGames(20);
-                log.info("Ingestão IGDB concluída! Jogos novos salvos: {}", saved);
+                log.info("IGDB ingestion complete! New games saved: {}", saved);
             } catch (Exception e) {
-                log.error("Falha na ingestão do IGDB: {}", e.getMessage(), e);
+                log.error("Failure to ingest IGDB: {}", e.getMessage(), e);
             }
         };
     }

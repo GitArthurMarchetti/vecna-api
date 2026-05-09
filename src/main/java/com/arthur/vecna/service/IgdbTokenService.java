@@ -35,7 +35,7 @@ public class IgdbTokenService {
             return cachedToken;
         }
 
-        log.info("Buscando novo token OAuth da Twitch para IGDB...");
+        log.info("Fetching new OAuth token from Twitch for IGDB...");
         try {
             TwitchTokenResponse response = twitchWebClient.post()
                     .uri(uri -> uri
@@ -49,15 +49,15 @@ public class IgdbTokenService {
                     .block();
 
             cachedToken = response.accessToken();
-            // renova 5 minutos antes de expirar
+            // renews 5 minutes before expiry
             tokenExpiry = Instant.now().plusSeconds(response.expiresIn() - 300);
-            log.info("Token OAuth obtido com sucesso. Expira em {} segundos.", response.expiresIn());
+            log.info("OAuth token obtained successfully. Expires in {} seconds.", response.expiresIn());
             return cachedToken;
         } catch (WebClientResponseException e) {
-            log.error("Falha ao obter token OAuth da Twitch: status={} body={}", e.getStatusCode(), e.getResponseBodyAsString());
+            log.error("Failed to obtain OAuth token from Twitch: status={} body={}", e.getStatusCode(), e.getResponseBodyAsString());
             throw e;
         } catch (Exception e) {
-            log.error("Erro inesperado ao obter token OAuth da Twitch: {}", e.getMessage(), e);
+            log.error("Unexpected error while obtaining OAuth token from Twitch: {}", e.getMessage(), e);
             throw e;
         }
     }
