@@ -2,6 +2,8 @@ package com.arthur.vecna.repo;
 
 import com.arthur.vecna.model.MediaItem;
 import com.arthur.vecna.model.MediaType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -16,18 +18,86 @@ public interface MediaItemRepository extends JpaRepository<MediaItem, UUID> {
     boolean existsByExternalIdAndType(Integer externalId, MediaType type);
     boolean existsByType(MediaType type);
 
-    // Score  Combined score: 70% semantic similarity (embedding with genres) + 30% quality (rating)
-    // TODO: when user interactions are implemented, replace the fixed weight of 0.3
-    //      with a dynamic weight based on the user's history (e.g., a user who prefers
-    //      high scores receives a higher coefficient for the rating factor).
+    Page<MediaItem> findByType(MediaType type, Pageable pageable);
+
+    @Query("SELECT m FROM MediaItem m WHERE LOWER(m.title) LIKE LOWER(CONCAT('%', :query, '%')) ORDER BY m.title ASC")
+    List<MediaItem> searchByTitle(@Param("query") String query, Pageable pageable);
+
+    // Deterministic daily shuffle: seed = current date string (e.g. "2026-05-10")
     @Query(value = """
-            SELECT m.id::text FROM media_items m
+            SELECT * FROM media_items
+            WHERE type = 'MOVIE' AND embedding IS NOT NULL
+            ORDER BY hashtext(id::text || cast(:seed as varchar))
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<MediaItem> findFeaturedMovies(@Param("seed") String seed, @Param("limit") int limit);
+
+    @Query(value = """
+            SELECT * FROM media_items
+            WHERE CAST(type AS varchar) = :type AND embedding IS NOT NULL
+            ORDER BY hashtext(id::text || cast(:seed as varchar))
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<MediaItem> findFeaturedByType(@Param("seed") String seed, @Param("type") String type, @Param("limit") int limit);
+
+    interface SimilarityResult {
+        String getId();
+        Double getSimilarity();
+    }
+
+    // embWeight + qualWeight + 0.10 (title) + 0.20 (genre) should sum to 1.0
+    @Query(value = """
+            WITH seed_genre_ids AS (
+                SELECT genre_id FROM item_genres WHERE item_id = CAST(:id AS uuid)
+            ),
+            seed_genre_count AS (
+                SELECT COUNT(*)::float AS cnt FROM seed_genre_ids
+            ),
+            genre_overlaps AS (
+                SELECT ig.item_id, COUNT(*)::float AS shared
+                FROM item_genres ig
+                JOIN seed_genre_ids sgi ON ig.genre_id = sgi.genre_id
+                GROUP BY ig.item_id
+            )
+            SELECT m.id::text AS id,
+                   (1.0 - (m.embedding <=> ref.embedding))::double precision AS similarity
+            FROM media_items m
+            CROSS JOIN (SELECT embedding, title FROM media_items WHERE id = CAST(:id AS uuid)) AS ref
+            CROSS JOIN seed_genre_count
+            LEFT JOIN genre_overlaps go ON go.item_id = m.id
             WHERE m.id != CAST(:id AS uuid)
               AND m.embedding IS NOT NULL
             ORDER BY
-              (m.embedding <=> (SELECT embedding FROM media_items WHERE id = CAST(:id AS uuid))) * 0.7
-              + (1.0 - LEAST(COALESCE(m.rating, 5.0), 10.0) / 10.0) * 0.3
+              (m.embedding <=> ref.embedding) * :embWeight
+              + (1.0 - LEAST(COALESCE(m.rating, 5.0), 10.0) / 10.0) * :qualWeight
+              + (1.0 - LEAST(ts_rank(
+                    to_tsvector('simple', lower(m.title)),
+                    plainto_tsquery('simple', lower(ref.title))
+                  ), 1.0)) * 0.10
+              + (1.0 - COALESCE(go.shared / NULLIF(seed_genre_count.cnt, 0), 0)) * 0.20
             LIMIT :limit
             """, nativeQuery = true)
-    List<String> findSimilarIds(@Param("id") String id, @Param("limit") int limit);
+    List<SimilarityResult> findSimilarWithScores(
+            @Param("id") String id,
+            @Param("limit") int limit,
+            @Param("embWeight") double embWeight,
+            @Param("qualWeight") double qualWeight);
+
+    @Query(value = """
+            SELECT m.id::text AS id,
+                   (1.0 - (m.embedding <=> CAST(:vector AS vector)))::double precision AS similarity
+            FROM media_items m
+            WHERE m.embedding IS NOT NULL
+              AND (:filterType IS NULL OR CAST(m.type AS varchar) = :filterType)
+            ORDER BY
+              (m.embedding <=> CAST(:vector AS vector)) * :embWeight
+              + (1.0 - LEAST(COALESCE(m.rating, 5.0), 10.0) / 10.0) * :qualWeight
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<SimilarityResult> findSimilarToVector(
+            @Param("vector") String vector,
+            @Param("filterType") String filterType,
+            @Param("embWeight") double embWeight,
+            @Param("qualWeight") double qualWeight,
+            @Param("limit") int limit);
 }

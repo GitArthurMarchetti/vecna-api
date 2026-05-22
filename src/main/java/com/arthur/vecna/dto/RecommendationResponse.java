@@ -15,9 +15,10 @@ public record RecommendationResponse(
         String posterUrl,
         Double rating,
         Integer releaseYear,
-        Set<String> genres
+        Set<String> genres,
+        Double similarity
 ) {
-    public static RecommendationResponse from(MediaItem item) {
+    public static RecommendationResponse from(MediaItem item, Double similarity) {
         Set<String> genreNames = item.getGenres() != null
                 ? item.getGenres().stream().map(g -> g.getName()).collect(Collectors.toSet())
                 : Set.of();
@@ -30,7 +31,8 @@ public record RecommendationResponse(
                 item.getPosterUrl(),
                 item.getRating(),
                 item.getReleaseYear(),
-                genreNames
+                genreNames,
+                similarity
         );
     }
 }
