@@ -52,15 +52,18 @@ public class RecommendationService {
         float[] mean = computeWeightedMean(seeds, ratings);
         String vectorStr = toVectorString(mean);
 
-        double total = req.w1() + req.w2();
-        double embW  = total > 0 ? req.w1() / total : 0.7;
-        double qualW = total > 0 ? req.w2() / total : 0.3;
+        // genre = 0.30 fixed; remaining 0.70 split by user's w1/w2 ratio
+        double genreW = 0.30;
+        double total  = req.w1() + req.w2();
+        double ratio  = total > 0 ? req.w1() / total : 0.7;
+        double embW   = ratio * (1.0 - genreW);
+        double qualW  = (1.0 - ratio) * (1.0 - genreW);
 
         Set<String> excludeIds = new HashSet<>(req.itemIds());
         int fetchLimit = req.limit() + excludeIds.size() + 5;
 
         List<SimilarityResult> filtered = repository.findSimilarToVector(
-                        vectorStr, req.filterType(), embW, qualW, fetchLimit)
+                        vectorStr, req.itemIds(), req.filterType(), embW, qualW, genreW, fetchLimit)
                 .stream()
                 .filter(r -> !excludeIds.contains(r.getId()))
                 .limit(req.limit())

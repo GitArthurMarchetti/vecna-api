@@ -91,20 +91,35 @@ public interface MediaItemRepository extends JpaRepository<MediaItem, UUID> {
             @Param("qualWeight") double qualWeight);
 
     @Query(value = """
+            WITH session_genres AS (
+                SELECT DISTINCT genre_id FROM item_genres WHERE item_id::text IN :sessionIds
+            ),
+            candidate_genre_fit AS (
+                SELECT ig.item_id,
+                       COUNT(*) FILTER (WHERE sg.genre_id IS NOT NULL)::float AS shared,
+                       COUNT(*)::float AS total
+                FROM item_genres ig
+                LEFT JOIN session_genres sg ON sg.genre_id = ig.genre_id
+                GROUP BY ig.item_id
+            )
             SELECT m.id::text AS id,
                    (1.0 - (m.embedding <=> CAST(:vector AS vector)))::double precision AS similarity
             FROM media_items m
+            LEFT JOIN candidate_genre_fit cgf ON cgf.item_id = m.id
             WHERE m.embedding IS NOT NULL
               AND (:filterType IS NULL OR CAST(m.type AS varchar) = :filterType)
             ORDER BY
               (m.embedding <=> CAST(:vector AS vector)) * :embWeight
               + (1.0 - LEAST(COALESCE(m.rating, 5.0), 10.0) / 10.0) * :qualWeight
+              + (1.0 - COALESCE(cgf.shared / NULLIF(cgf.total, 0), 0)) * :genreWeight
             LIMIT :limit
             """, nativeQuery = true)
     List<SimilarityResult> findSimilarToVector(
             @Param("vector") String vector,
+            @Param("sessionIds") List<String> sessionIds,
             @Param("filterType") String filterType,
             @Param("embWeight") double embWeight,
             @Param("qualWeight") double qualWeight,
+            @Param("genreWeight") double genreWeight,
             @Param("limit") int limit);
 }
