@@ -45,6 +45,13 @@ public interface MediaItemRepository extends JpaRepository<MediaItem, UUID> {
         Double getSimilarity();
     }
 
+    @Query(value = """
+            SELECT m.id::text, m.embedding::text
+            FROM media_items m
+            WHERE m.id::text IN :ids AND m.embedding IS NOT NULL
+            """, nativeQuery = true)
+    List<Object[]> findRawEmbeddings(@Param("ids") List<String> ids);
+
     // embWeight + qualWeight + 0.10 (title) + 0.20 (genre) should sum to 1.0
     @Query(value = """
             WITH seed_genre_ids AS (

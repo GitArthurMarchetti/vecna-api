@@ -73,8 +73,10 @@ public final class PcaUtils {
     }
 
     private static double[] powerIterate(double[][] K, int n, double[] deflateBy) {
+        // The uniform vector lies in null(K) for mean-centered Gram matrices (row sums = 0),
+        // so we use the first basis vector instead.
         double[] v = new double[n];
-        for (int i = 0; i < n; i++) v[i] = 1.0 / Math.sqrt(n);
+        v[0] = 1.0;
 
         for (int iter = 0; iter < 120; iter++) {
             double[] Kv = multiply(K, v, n);

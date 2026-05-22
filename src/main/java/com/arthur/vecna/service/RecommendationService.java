@@ -96,7 +96,7 @@ public class RecommendationService {
 
         List<SimilarityResult> results = repository.findSimilarWithScores(id.toString(), limit, 0.49, 0.21);
 
-        List<UUID> orderedIds = results.stream()
+        List<UUID> recIds = results.stream()
                 .map(r -> UUID.fromString(r.getId()))
                 .toList();
 
@@ -106,21 +106,44 @@ public class RecommendationService {
                         SimilarityResult::getSimilarity
                 ));
 
-        List<MediaItem> recItems = repository.findAllById(orderedIds).stream()
-                .filter(item -> item.getEmbedding() != null)
-                .toList();
+        // Bypass Hibernate 7's broken @ColumnTransformer + @Convert for vector columns;
+        // fetch raw embedding text directly via native SQL using Object[] to avoid proxy type issues.
+        List<String> allIdStrs = new ArrayList<>();
+        allIdStrs.add(id.toString());
+        recIds.forEach(rid -> allIdStrs.add(rid.toString()));
 
-        List<MediaItem> ordered = new ArrayList<>();
-        ordered.add(seed);
-        for (UUID rid : orderedIds) {
-            recItems.stream().filter(r -> r.getId().equals(rid)).findFirst().ifPresent(ordered::add);
+        Map<UUID, float[]> embeddingMap = repository.findRawEmbeddings(allIdStrs).stream()
+                .collect(Collectors.toMap(
+                        row -> UUID.fromString((String) row[0]),
+                        row -> parseEmbedding(row[1] == null ? null : row[1].toString())
+                ));
+
+        if (!embeddingMap.containsKey(id)) {
+            VectorSpaceItem seedItem = new VectorSpaceItem(
+                    seed.getId(), seed.getTitle(), seed.getType(),
+                    seed.getPosterUrl(), seed.getRating(), seed.getReleaseYear(),
+                    1.0, 0.0, 0.0
+            );
+            return new VectorSpaceResponse(seedItem, List.of());
         }
 
-        float[][] embeddings = ordered.stream()
-                .map(MediaItem::getEmbedding)
-                .toArray(float[][]::new);
+        List<UUID> validRecIds = recIds.stream()
+                .filter(embeddingMap::containsKey)
+                .toList();
+
+        List<UUID> orderedIds = new ArrayList<>();
+        orderedIds.add(id);
+        orderedIds.addAll(validRecIds);
+
+        float[][] embeddings = new float[orderedIds.size()][];
+        for (int i = 0; i < orderedIds.size(); i++) {
+            embeddings[i] = embeddingMap.get(orderedIds.get(i));
+        }
 
         double[][] coords = PcaUtils.project2D(embeddings);
+
+        Map<UUID, MediaItem> itemMap = repository.findAllById(validRecIds).stream()
+                .collect(Collectors.toMap(MediaItem::getId, item -> item));
 
         VectorSpaceItem seedItem = new VectorSpaceItem(
                 seed.getId(), seed.getTitle(), seed.getType(),
@@ -129,17 +152,28 @@ public class RecommendationService {
         );
 
         List<VectorSpaceItem> items = new ArrayList<>();
-        for (int i = 1; i < ordered.size(); i++) {
-            MediaItem m = ordered.get(i);
+        for (int i = 0; i < validRecIds.size(); i++) {
+            MediaItem m = itemMap.get(validRecIds.get(i));
+            if (m == null) continue;
             items.add(new VectorSpaceItem(
                     m.getId(), m.getTitle(), m.getType(),
                     m.getPosterUrl(), m.getRating(), m.getReleaseYear(),
                     similarityMap.get(m.getId()),
-                    coords[i][0], coords[i][1]
+                    coords[i + 1][0], coords[i + 1][1]
             ));
         }
 
         return new VectorSpaceResponse(seedItem, items);
+    }
+
+    private static float[] parseEmbedding(String raw) {
+        if (raw == null) return new float[0];
+        String s = raw.trim();
+        if (s.startsWith("[")) s = s.substring(1, s.length() - 1);
+        String[] parts = s.split(",");
+        float[] result = new float[parts.length];
+        for (int i = 0; i < parts.length; i++) result[i] = Float.parseFloat(parts[i].trim());
+        return result;
     }
 
     // ─── helpers ─────────────────────────────────────────────────────────────
