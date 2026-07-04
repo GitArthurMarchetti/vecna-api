@@ -10,6 +10,7 @@ import com.arthur.vecna.repo.GenreRepository;
 import com.arthur.vecna.repo.MediaItemRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
@@ -21,6 +22,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
+@Profile("dev")
 public class TmdbService {
 
     private static final Logger log = LoggerFactory.getLogger(TmdbService.class);
