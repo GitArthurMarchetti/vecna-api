@@ -13,4 +13,11 @@ RUN --mount=type=cache,target=/root/.m2 mvn package -DskipTests -q
 FROM eclipse-temurin:17-jre-jammy
 WORKDIR /app
 COPY --from=build /app/target/vecna-0.0.1-SNAPSHOT.jar app.jar
-ENTRYPOINT ["java", "-Djava.net.preferIPv4Stack=true", "-jar", "app.jar"]
+ENTRYPOINT ["java", \
+  "-Djava.net.preferIPv4Stack=true", \
+  "-XX:+UseSerialGC", \
+  "-XX:TieredStopAtLevel=1", \
+  "-XX:MaxRAMPercentage=70", \
+  "-XX:MaxMetaspaceSize=128m", \
+  "-Xss512k", \
+  "-jar", "app.jar"]
