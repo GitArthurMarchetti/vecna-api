@@ -19,20 +19,4 @@ public class WebClientConfig {
                 .defaultHeader("Authorization", "Bearer " + tmdbApiToken)
                 .build();
     }
-
-    @Bean
-    public WebClient twitchWebClient() {
-        return WebClient.builder()
-                .baseUrl("https://id.twitch.tv")
-                .defaultHeader("Accept", "application/json")
-                .build();
-    }
-
-    @Bean
-    public WebClient igdbWebClient() {
-        return WebClient.builder()
-                .baseUrl("https://api.igdb.com/v4")
-                .defaultHeader("Accept", "application/json")
-                .build();
-    }
 }

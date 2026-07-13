@@ -18,6 +18,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -67,42 +68,96 @@ public class TmdbService {
             }
 
             for (TmdbMovieResponse movie : response.results()) {
-                if (repository.existsByExternalIdAndType(movie.id(), MediaType.MOVIE)) continue;
-
-                List<String> genreNames = movie.genreIds() != null
-                        ? movie.genreIds().stream()
-                                .map(genreMap::get)
-                                .filter(name -> name != null)
-                                .collect(Collectors.toList())
-                        : Collections.emptyList();
-
-                Set<Genre> genres = resolveGenres(genreNames);
-                String textToEmbed = buildEmbeddingText(genreNames, movie.overview(), movie.title());
-
-                try {
-                    repository.save(MediaItem.builder()
-                            .externalId(movie.id())
-                            .type(MediaType.MOVIE)
-                            .title(movie.title())
-                            .summary(movie.overview())
-                            .posterUrl(movie.posterPath() != null
-                                    ? "https://image.tmdb.org/t/p/w500" + movie.posterPath()
-                                    : null)
-                            .rating(movie.voteAverage())
-                            .releaseYear(parseYear(movie.releaseDate()))
-                            .genres(genres)
-                            .embedding(embeddingService.embed(textToEmbed))
-                            .build());
-                    saved++;
-                } catch (Exception e) {
-                    log.error("Error saving movie '{}' (externalId={}): {}", movie.title(), movie.id(), e.getMessage(), e);
-                }
+                if (saveMovie(movie, genreMap)) saved++;
             }
 
             log.info("TMDB — page {}/{} processed. Total saved so far: {}", page, pages, saved);
         }
 
         return saved;
+    }
+
+    /**
+     * Ingests movies genre-by-genre via TMDB's /discover endpoint (sorted by popularity),
+     * guaranteeing every genre gets its own dedicated pages instead of relying on the
+     * "popular" list, which skews toward a handful of genres and starves the rest.
+     */
+    public int fetchAndSaveMoviesByGenre(int pagesPerGenre) {
+        Map<Integer, String> genreMap = fetchGenreMap();
+        log.info("TMDB genre map loaded: {} genres", genreMap.size());
+
+        int saved = 0;
+        for (Map.Entry<Integer, String> entry : genreMap.entrySet()) {
+            int genreId = entry.getKey();
+            String genreName = entry.getValue();
+
+            for (int page = 1; page <= pagesPerGenre; page++) {
+                TmdbPopularResponse response;
+                try {
+                    response = tmdbWebClient.get()
+                            .uri("/discover/movie?language=en-US&sort_by=popularity.desc&with_genres="
+                                    + genreId + "&page=" + page)
+                            .retrieve()
+                            .bodyToMono(TmdbPopularResponse.class)
+                            .block();
+                } catch (WebClientResponseException e) {
+                    log.error("TMDB discover error — genre {} page {}: status={} body={}",
+                            genreName, page, e.getStatusCode(), e.getResponseBodyAsString());
+                    break;
+                } catch (Exception e) {
+                    log.error("Unexpected error fetching genre {} page {}: {}", genreName, page, e.getMessage(), e);
+                    break;
+                }
+
+                if (response == null || response.results() == null || response.results().isEmpty()) {
+                    log.warn("Empty discover response for genre {} page {}", genreName, page);
+                    break;
+                }
+
+                for (TmdbMovieResponse movie : response.results()) {
+                    if (saveMovie(movie, genreMap)) saved++;
+                }
+
+                log.info("TMDB discover — genre '{}' page {}/{} processed. Total saved so far: {}",
+                        genreName, page, pagesPerGenre, saved);
+            }
+        }
+
+        return saved;
+    }
+
+    private boolean saveMovie(TmdbMovieResponse movie, Map<Integer, String> genreMap) {
+        if (repository.existsByExternalIdAndType(movie.id(), MediaType.MOVIE)) return false;
+
+        List<String> genreNames = movie.genreIds() != null
+                ? movie.genreIds().stream()
+                        .map(genreMap::get)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toList())
+                : Collections.emptyList();
+
+        Set<Genre> genres = resolveGenres(genreNames);
+        String textToEmbed = buildEmbeddingText(genreNames, movie.overview(), movie.title());
+
+        try {
+            repository.save(MediaItem.builder()
+                    .externalId(movie.id())
+                    .type(MediaType.MOVIE)
+                    .title(movie.title())
+                    .summary(movie.overview())
+                    .posterUrl(movie.posterPath() != null
+                            ? "https://image.tmdb.org/t/p/w500" + movie.posterPath()
+                            : null)
+                    .rating(movie.voteAverage())
+                    .releaseYear(parseYear(movie.releaseDate()))
+                    .genres(genres)
+                    .embedding(embeddingService.embed(textToEmbed))
+                    .build());
+            return true;
+        } catch (Exception e) {
+            log.error("Error saving movie '{}' (externalId={}): {}", movie.title(), movie.id(), e.getMessage(), e);
+            return false;
+        }
     }
 
     private Map<Integer, String> fetchGenreMap() {

@@ -1,6 +1,6 @@
 # Vecna — Backend
 
-Vecna is a real-time media recommendation engine. This service provides vector-based similarity search for films and games, exposing the math behind every recommendation so the frontend can visualise it.
+Vecna is a real-time movie recommendation engine. This service provides vector-based similarity search for films, exposing the math behind every recommendation so the frontend can visualise it.
 
 ---
 
@@ -8,8 +8,8 @@ Vecna is a real-time media recommendation engine. This service provides vector-b
 
 ```
 Frontend (Next.js)
-  │  GET  /media?type=MOVIE|GAME&page=&size=
-  │  GET  /media/featured?type=
+  │  GET  /media?type=MOVIE&page=&size=
+  │  GET  /media/featured
   │  GET  /recommendations/{id}?limit=
   │  POST /session/recommend   ← NOT YET BUILT
   ▼
@@ -55,7 +55,7 @@ where `similarity = 1 − cosine_distance`.
 | Embeddings | LangChain4j `AllMiniLmL6V2EmbeddingModel` (384-dim) |
 | Database | PostgreSQL (Supabase) |
 | Containerisation | Docker + docker-compose |
-| Data sources | TMDB (films), IGDB (games) |
+| Data sources | TMDB (films) |
 
 ---
 
@@ -66,7 +66,7 @@ com.arthur.vecna
 ├── config/
 │   ├── CorsConfig.java          — allows localhost:3000 and *.vercel.app
 │   ├── EmbeddingConfig.java     — Spring bean for AllMiniLmL6V2EmbeddingModel
-│   └── WebClientConfig.java     — WebClient beans: TMDB, IGDB, Twitch OAuth
+│   └── WebClientConfig.java     — WebClient bean: TMDB
 ├── controller/
 │   ├── MediaController.java     — GET /media, GET /media/featured
 │   └── RecommendationController.java — GET /recommendations/{id}
@@ -74,23 +74,20 @@ com.arthur.vecna
 │   └── FloatArrayVectorConverter.java — JPA converter: float[] ↔ pgvector string
 ├── dto/
 │   ├── RecommendationResponse.java  — API response shape (id, title, type, …)
-│   └── Igdb*/Tmdb* DTOs            — external API response shapes
+│   └── Tmdb* DTOs                   — external API response shapes
 ├── model/
 │   ├── MediaItem.java           — @Entity: media_items table
 │   ├── Genre.java               — @Entity: genres table
-│   └── MediaType.java           — enum MOVIE | GAME
+│   └── MediaType.java           — enum MOVIE
 ├── repo/
 │   ├── MediaItemRepository.java — JPA + native SQL queries (pgvector, hashtext)
 │   └── GenreRepository.java
 ├── runner/
-│   ├── TmdbIngestionRunner.java — @Profile("dev") startup runner: fetch movies
-│   └── IgdbIngestionRunner.java — @Profile("dev") startup runner: fetch games
+│   └── TmdbIngestionRunner.java — @Profile("dev") startup runner: fetch movies
 ├── service/
 │   ├── RecommendationService.java — similarity lookup logic
 │   ├── EmbeddingService.java      — wraps LangChain4j embed()
-│   ├── TmdbService.java           — TMDB API → DB ingestion
-│   ├── IgdbService.java           — IGDB API → DB ingestion
-│   └── IgdbTokenService.java      — Twitch OAuth token cache
+│   └── TmdbService.java           — TMDB API → DB ingestion
 └── VecnaApplication.java
 ```
 
@@ -101,18 +98,14 @@ com.arthur.vecna
 ### `GET /media`
 | Param | Type | Default | Description |
 |---|---|---|---|
-| `type` | `MOVIE\|GAME` | — | Filter by media type |
+| `type` | `MOVIE` | — | Optional type filter |
 | `page` | int | 0 | Page index (0-based) |
 | `size` | int | 20 | Items per page |
 
 Returns `Page<RecommendationResponse>` sorted by title ascending.
 
 ### `GET /media/featured`
-| Param | Type | Default | Description |
-|---|---|---|---|
-| `type` | `MOVIE\|GAME` | — | Optional type filter |
-
-Returns 5 items deterministically shuffled by daily seed (`hashtext(id || date)`).
+Returns 5 movies deterministically shuffled by daily seed (`hashtext(id || date)`).
 
 ### `GET /recommendations/{id}`
 | Param | Type | Default | Description |
@@ -167,18 +160,18 @@ This requires:
 | Column | Type | Notes |
 |---|---|---|
 | `id` | `uuid` | PK, auto-generated |
-| `external_id` | `int4` | TMDB movie ID or IGDB game ID |
-| `type` | `varchar` | `'MOVIE'` or `'GAME'` |
+| `external_id` | `int4` | TMDB movie ID |
+| `type` | `varchar` | `'MOVIE'` |
 | `title` | `varchar` | not null |
 | `summary` | `text` | synopsis |
-| `poster_url` | `varchar` | TMDB `/w500/…` or IGDB CDN URL |
-| `rating` | `float8` | 0–10 (IGDB normalized from 0–100) |
+| `poster_url` | `varchar` | TMDB `/w500/…` path |
+| `rating` | `float8` | 0–10 |
 | `release_year` | `int4` | |
 | `embedding` | `vector(384)` | pgvector; null for items ingested without text |
 | `metadata` | `jsonb` | optional, unused for now |
 
 ### `genres` / `item_genres`
-Many-to-many join. Genre names are stored as-is from TMDB/IGDB (e.g. `"Science Fiction"`, `"Role-playing (RPG)"`).
+Many-to-many join. Genre names are stored as-is from TMDB (e.g. `"Science Fiction"`, `"Action"`).
 
 ---
 
@@ -190,8 +183,6 @@ Many-to-many join. Genre names are stored as-is from TMDB/IGDB (e.g. `"Science F
 | `DB_USERNAME` | Supabase DB username |
 | `DB_PASSWORD` | Supabase DB password |
 | `TMDB_API_TOKEN` | TMDB v4 bearer token |
-| `IGDB_CLIENT_ID` | Twitch/IGDB client ID |
-| `IGDB_CLIENT_SECRET` | Twitch/IGDB client secret |
 
 All provided via `.env` file at the project root (read by docker-compose).
 

@@ -92,12 +92,19 @@ public interface MediaItemRepository extends JpaRepository<MediaItem, UUID> {
 
     @Query(value = """
             WITH session_genres AS (
-                SELECT DISTINCT genre_id FROM item_genres WHERE item_id::text IN :sessionIds
+                -- Frequency per genre across liked/favorited items:
+                -- Action appearing in 3 items scores 3×, Romance in 1 item scores 1×.
+                SELECT genre_id, COUNT(*)::float AS freq
+                FROM item_genres
+                WHERE item_id::text IN :genreSeedIds
+                GROUP BY genre_id
+            ),
+            session_genre_total AS (
+                SELECT COALESCE(SUM(freq), 0) AS total FROM session_genres
             ),
             candidate_genre_fit AS (
                 SELECT ig.item_id,
-                       COUNT(*) FILTER (WHERE sg.genre_id IS NOT NULL)::float AS shared,
-                       COUNT(*)::float AS total
+                       COALESCE(SUM(sg.freq), 0)::float AS weighted_shared
                 FROM item_genres ig
                 LEFT JOIN session_genres sg ON sg.genre_id = ig.genre_id
                 GROUP BY ig.item_id
@@ -106,20 +113,32 @@ public interface MediaItemRepository extends JpaRepository<MediaItem, UUID> {
                    (1.0 - (m.embedding <=> CAST(:vector AS vector)))::double precision AS similarity
             FROM media_items m
             LEFT JOIN candidate_genre_fit cgf ON cgf.item_id = m.id
+            CROSS JOIN session_genre_total
             WHERE m.embedding IS NOT NULL
               AND (:filterType IS NULL OR CAST(m.type AS varchar) = :filterType)
             ORDER BY
               (m.embedding <=> CAST(:vector AS vector)) * :embWeight
               + (1.0 - LEAST(COALESCE(m.rating, 5.0), 10.0) / 10.0) * :qualWeight
-              + (1.0 - COALESCE(cgf.shared / NULLIF(cgf.total, 0), 0)) * :genreWeight
+              + (1.0 - COALESCE(
+                    cgf.weighted_shared / NULLIF(session_genre_total.total, 0),
+                    0
+                )) * :genreWeight
+              + CASE WHEN :likedTitles = '' THEN 0.0
+                     ELSE (1.0 - LEAST(ts_rank(
+                               to_tsvector('simple', lower(m.title)),
+                               to_tsquery('simple', :likedTitles)
+                           ), 1.0))
+                END * :titleWeight
             LIMIT :limit
             """, nativeQuery = true)
     List<SimilarityResult> findSimilarToVector(
             @Param("vector") String vector,
-            @Param("sessionIds") List<String> sessionIds,
+            @Param("genreSeedIds") List<String> genreSeedIds,
             @Param("filterType") String filterType,
             @Param("embWeight") double embWeight,
             @Param("qualWeight") double qualWeight,
             @Param("genreWeight") double genreWeight,
+            @Param("titleWeight") double titleWeight,
+            @Param("likedTitles") String likedTitles,
             @Param("limit") int limit);
 }

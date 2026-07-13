@@ -18,6 +18,7 @@ public record VectorSpaceResponse(
             Integer releaseYear,
             Double similarity,
             double projX,
-            double projY
+            double projY,
+            List<String> genres
     ) {}
 }

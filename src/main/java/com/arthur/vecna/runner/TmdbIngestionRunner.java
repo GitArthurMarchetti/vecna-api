@@ -19,6 +19,17 @@ public class TmdbIngestionRunner {
     @Bean
     CommandLineRunner ingestTmdb(TmdbService tmdbService, MediaItemRepository repository) {
         return args -> {
+            // ONE-OFF: genre-balanced backfill so every genre page has enough titles.
+            // Runs regardless of existing data (skips duplicates by externalId) — revert to
+            // Option B below after this has run once.
+            try {
+                log.info("Starting genre-balanced TMDB backfill (3 pages/genre via /discover)...");
+                int saved = tmdbService.fetchAndSaveMoviesByGenre(3);
+                log.info("TMDB genre backfill complete! New movies saved: {}", saved);
+            } catch (Exception e) {
+                log.error("Failure during TMDB genre backfill: {}", e.getMessage(), e);
+            }
+
             // Option A: always runs, but skips items that already exist in the database (by externalId + type).
             // Useful for fetching new items from TMDB at each startup, at the cost of API calls every time.
             //

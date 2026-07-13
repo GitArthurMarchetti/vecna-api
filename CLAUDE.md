@@ -72,7 +72,7 @@ src/main/resources/
 | `UUID` | `string` |
 | `Double` / `double` | `number \| null` |
 | `String` | `string \| null` |
-| `MediaType` enum | `"MOVIE" \| "GAME"` |
+| `MediaType` enum | `"MOVIE"` |
 | `List<T>` | `T[]` |
 | `Page<T>` | `{ content: T[], totalElements: number, totalPages: number, number: number }` |
 
