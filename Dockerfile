@@ -2,10 +2,9 @@
 FROM maven:3.9-eclipse-temurin-17-alpine AS build
 WORKDIR /app
 COPY pom.xml .
-# Adicionado o cache do Maven para não baixar tudo do zero a cada mudança no pom.xml
+# Cache Maven dependencies so they aren't re-downloaded on every pom.xml change
 RUN --mount=type=cache,target=/root/.m2 mvn dependency:go-offline -q
 COPY src ./src
-# Adicionado o cache do Maven aqui também
 RUN --mount=type=cache,target=/root/.m2 mvn package -DskipTests -q
 
 # Stage 2: run

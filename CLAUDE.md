@@ -61,10 +61,6 @@ src/main/resources/
 5. Rebuild Docker: `docker compose up --build`.
 6. Update `AGENTS.md` endpoint table if the contract changes.
 
-## Next Endpoint to Build
-
-`POST /session/recommend` — see the **"What Is NOT Built Yet"** section in `AGENTS.md` for the full contract, algorithm, and required pieces.
-
 ## TypeScript ↔ Java Type Mapping
 
 | Java | TypeScript (frontend `api.ts`) |

@@ -3,8 +3,8 @@ package com.arthur.vecna.converter;
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
 
-// Converte float[] <-> String para que o Hibernate leia/escreva a coluna vector(384)
-// sem usar getArray(), que falha porque `vector` não é um array nativo do PostgreSQL.
+// Converts float[] <-> String so Hibernate can read/write the vector(384) column
+// without using getArray(), which fails because `vector` is not a native PostgreSQL array.
 @Converter
 public class FloatArrayVectorConverter implements AttributeConverter<float[], String> {
 
