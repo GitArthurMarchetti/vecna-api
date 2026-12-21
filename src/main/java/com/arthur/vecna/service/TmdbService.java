@@ -127,7 +127,7 @@ public class TmdbService {
     }
 
     private boolean saveMovie(TmdbMovieResponse movie, Map<Integer, String> genreMap) {
-        if (repository.existsByExternalIdAndType(movie.id(), MediaType.MOVIE)) return false;
+        if (repository.existsMovie(movie.id())) return false;
 
         List<String> genreNames = movie.genreIds() != null
                 ? movie.genreIds().stream()

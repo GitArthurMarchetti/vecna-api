@@ -200,4 +200,5 @@ All provided via `.env` file at the project root (read by docker-compose).
 - **`FloatArrayVectorConverter`** — JPA attribute converter that reads the vector as `embedding::text` and writes via `CAST(? AS vector)` to satisfy the pgvector type.
 - **Ingestion runners are dev-only** — `@Profile("dev")` prevents re-ingestion on every production restart.
 - **Self-ping keeps the API awake** — `KeepAliveService` calls the public `/health` URL every 10 minutes when `RENDER_EXTERNAL_URL` is set. GitHub's cron runs hours apart in practice, so it is only a fallback that wakes the service if it goes down.
+- **Hidden films** — `HiddenFilms.LIST` is a hand-reviewed list of erotic films. `@SQLRestriction` on `MediaItem` hides them from JPA queries; native queries that pick films must filter with the list themselves. Review the list after a new ingestion.
 - **No auth** — session is ephemeral and lives entirely on the frontend; the backend is stateless.
