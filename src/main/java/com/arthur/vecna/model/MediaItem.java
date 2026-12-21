@@ -5,6 +5,7 @@ import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.ColumnTransformer;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.type.SqlTypes;
 
 import java.util.HashSet;
@@ -13,6 +14,8 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "media_items")
+// Does not reach native queries: those must filter with HiddenFilms.LIST themselves.
+@SQLRestriction("(title, COALESCE(release_year, 0)) NOT IN " + HiddenFilms.LIST)
 @Getter
 @Setter
 @NoArgsConstructor

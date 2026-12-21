@@ -1,5 +1,6 @@
 package com.arthur.vecna.repo;
 
+import com.arthur.vecna.model.HiddenFilms;
 import com.arthur.vecna.model.MediaItem;
 import com.arthur.vecna.model.MediaType;
 import org.springframework.data.domain.Page;
@@ -15,7 +16,11 @@ import java.util.UUID;
 @Repository
 public interface MediaItemRepository extends JpaRepository<MediaItem, UUID> {
 
-    boolean existsByExternalIdAndType(Integer externalId, MediaType type);
+    // Native so that hidden films count as already saved and are not ingested twice.
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM media_items WHERE external_id = :externalId AND type = 'MOVIE')",
+            nativeQuery = true)
+    boolean existsMovie(@Param("externalId") Integer externalId);
+
     boolean existsByType(MediaType type);
 
     Page<MediaItem> findByType(MediaType type, Pageable pageable);
@@ -31,6 +36,7 @@ public interface MediaItemRepository extends JpaRepository<MediaItem, UUID> {
             SELECT * FROM media_items m
             WHERE m.type = 'MOVIE'
               AND m.embedding IS NOT NULL
+              AND (m.title, COALESCE(m.release_year, 0)) NOT IN """ + HiddenFilms.LIST + """
               AND m.poster_url IS NOT NULL
               AND m.release_year IS NOT NULL
               AND length(m.summary) >= 60
@@ -81,6 +87,7 @@ public interface MediaItemRepository extends JpaRepository<MediaItem, UUID> {
             LEFT JOIN genre_overlaps go ON go.item_id = m.id
             WHERE m.id != CAST(:id AS uuid)
               AND m.embedding IS NOT NULL
+              AND (m.title, COALESCE(m.release_year, 0)) NOT IN """ + HiddenFilms.LIST + """
             ORDER BY
               (m.embedding <=> ref.embedding) * :embWeight
               + (1.0 - LEAST(COALESCE(m.rating, 5.0), 10.0) / 10.0) * :qualWeight
@@ -123,6 +130,7 @@ public interface MediaItemRepository extends JpaRepository<MediaItem, UUID> {
             CROSS JOIN session_genre_total
             WHERE m.embedding IS NOT NULL
               AND (:filterType IS NULL OR CAST(m.type AS varchar) = :filterType)
+              AND (m.title, COALESCE(m.release_year, 0)) NOT IN """ + HiddenFilms.LIST + """
             ORDER BY
               (m.embedding <=> CAST(:vector AS vector)) * :embWeight
               + (1.0 - LEAST(COALESCE(m.rating, 5.0), 10.0) / 10.0) * :qualWeight
