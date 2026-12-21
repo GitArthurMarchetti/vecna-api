@@ -1,10 +1,8 @@
 package com.arthur.vecna.controller;
 
 import com.arthur.vecna.dto.RecommendationResponse;
-import com.arthur.vecna.model.Genre;
 import com.arthur.vecna.model.MediaItem;
 import com.arthur.vecna.model.MediaType;
-import com.arthur.vecna.repo.GenreRepository;
 import com.arthur.vecna.repo.MediaItemRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -22,7 +20,6 @@ import java.util.List;
 public class MediaController {
 
     private final MediaItemRepository repository;
-    private final GenreRepository genreRepository;
 
     @GetMapping
     public Page<RecommendationResponse> list(
@@ -45,7 +42,7 @@ public class MediaController {
 
     @GetMapping("/genres")
     public List<String> genres() {
-        return genreRepository.findAll(Sort.by("name")).stream().map(Genre::getName).toList();
+        return repository.findGenresWithFilms();
     }
 
     @GetMapping("/search")

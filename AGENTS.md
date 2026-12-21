@@ -104,7 +104,7 @@ com.arthur.vecna
 Returns `Page<RecommendationResponse>`.
 
 ### `GET /media/genres`
-Returns the genre names, in alphabetical order.
+Returns the names of the genres that have at least one film, in alphabetical order.
 
 ### `GET /media/featured`
 Returns 5 movies deterministically shuffled by daily seed (`hashtext(id || date)`). Only complete, well-rated (7–9) films in broadly suitable genres and without sexual terms in the title or summary qualify.
