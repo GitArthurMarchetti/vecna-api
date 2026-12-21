@@ -100,7 +100,7 @@ com.arthur.vecna
 Returns `Page<RecommendationResponse>` sorted by title ascending.
 
 ### `GET /media/featured`
-Returns 5 movies deterministically shuffled by daily seed (`hashtext(id || date)`).
+Returns 5 movies deterministically shuffled by daily seed (`hashtext(id || date)`). Only complete, well-rated (7–9) films in broadly suitable genres and without sexual terms in the title or summary qualify.
 
 ### `GET /recommendations/{id}`
 | Param | Type | Default | Description |
@@ -199,4 +199,5 @@ All provided via `.env` file at the project root (read by docker-compose).
 - **Native SQL for vector ops** — Spring Data JPA does not understand pgvector operators (`<=>`); all similarity queries use `@Query(nativeQuery = true)`.
 - **`FloatArrayVectorConverter`** — JPA attribute converter that reads the vector as `embedding::text` and writes via `CAST(? AS vector)` to satisfy the pgvector type.
 - **Ingestion runners are dev-only** — `@Profile("dev")` prevents re-ingestion on every production restart.
+- **Self-ping keeps the API awake** — `KeepAliveService` calls the public `/health` URL every 10 minutes when `RENDER_EXTERNAL_URL` is set. GitHub's cron runs hours apart in practice, so it is only a fallback that wakes the service if it goes down.
 - **No auth** — session is ephemeral and lives entirely on the frontend; the backend is stateless.
