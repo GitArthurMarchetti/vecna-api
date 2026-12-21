@@ -1,7 +1,10 @@
 package com.arthur.vecna.controller;
 
 import com.arthur.vecna.dto.RecommendationResponse;
+import com.arthur.vecna.model.Genre;
+import com.arthur.vecna.model.MediaItem;
 import com.arthur.vecna.model.MediaType;
+import com.arthur.vecna.repo.GenreRepository;
 import com.arthur.vecna.repo.MediaItemRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -19,18 +22,30 @@ import java.util.List;
 public class MediaController {
 
     private final MediaItemRepository repository;
+    private final GenreRepository genreRepository;
 
     @GetMapping
     public Page<RecommendationResponse> list(
             @RequestParam(required = false) MediaType type,
+            @RequestParam(required = false) String genre,
+            @RequestParam(defaultValue = "title") String sort,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
-        PageRequest pageable = PageRequest.of(page, Math.min(size, 100), Sort.by("title").ascending());
-        if (type != null) {
-            return repository.findByType(type, pageable).map(item -> RecommendationResponse.from(item, null));
-        }
-        return repository.findAll(pageable).map(item -> RecommendationResponse.from(item, null));
+        PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.max(1, Math.min(size, 100)));
+        PageRequest byTitle = pageable.withSort(Sort.by("title").ascending());
+
+        Page<MediaItem> items;
+        if (StringUtils.hasText(genre)) items = repository.findBestRatedByGenre(genre.trim(), pageable);
+        else if (sort.equals("rating")) items = repository.findBestRated(pageable);
+        else if (type != null) items = repository.findByType(type, byTitle);
+        else items = repository.findAll(byTitle);
+        return items.map(item -> RecommendationResponse.from(item, null));
+    }
+
+    @GetMapping("/genres")
+    public List<String> genres() {
+        return genreRepository.findAll(Sort.by("name")).stream().map(Genre::getName).toList();
     }
 
     @GetMapping("/search")

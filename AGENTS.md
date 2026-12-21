@@ -65,8 +65,6 @@ com.arthur.vecna
 ├── controller/
 │   ├── MediaController.java     — GET /media, GET /media/featured
 │   └── RecommendationController.java — GET /recommendations/{id}
-├── converter/
-│   └── FloatArrayVectorConverter.java — JPA converter: float[] ↔ pgvector string
 ├── dto/
 │   ├── RecommendationResponse.java  — API response shape (id, title, type, …)
 │   └── Tmdb* DTOs                   — external API response shapes
@@ -78,7 +76,11 @@ com.arthur.vecna
 │   ├── MediaItemRepository.java — JPA + native SQL queries (pgvector, hashtext)
 │   └── GenreRepository.java
 ├── runner/
-│   └── TmdbIngestionRunner.java — @Profile("dev") startup runner: fetch movies
+│   └── TmdbIngestionRunner.java — adds films from TMDB, only with INGEST_MOVIES=true
+├── util/
+│   ├── PcaUtils.java            — 2D projection of embeddings
+│   ├── Ratings.java             — which TMDB ratings can be trusted
+│   └── VectorText.java          — float[] ↔ pgvector text
 ├── service/
 │   ├── RecommendationService.java — similarity lookup logic
 │   ├── EmbeddingService.java      — wraps LangChain4j embed()
@@ -95,9 +97,14 @@ com.arthur.vecna
 |---|---|---|---|
 | `type` | `MOVIE` | — | Optional type filter |
 | `page` | int | 0 | Page index (0-based) |
-| `size` | int | 20 | Items per page |
+| `size` | int | 20 | Items per page (max 100) |
+| `genre` | string | — | Only films of this genre, best rated first |
+| `sort` | `title` or `rating` | `title` | Order when no genre is given |
 
-Returns `Page<RecommendationResponse>` sorted by title ascending.
+Returns `Page<RecommendationResponse>`.
+
+### `GET /media/genres`
+Returns the genre names, in alphabetical order.
 
 ### `GET /media/featured`
 Returns 5 movies deterministically shuffled by daily seed (`hashtext(id || date)`). Only complete, well-rated (7–9) films in broadly suitable genres and without sexual terms in the title or summary qualify.
@@ -145,7 +152,7 @@ Computes recommendations from a whole session's worth of liked items, not a sing
 
 **Algorithm** (`RecommendationService.sessionRecommend`):
 1. Fetch embeddings for all `itemIds` and compute a weighted average vector (session interest vector), weighting by `userRatings` when provided.
-2. Run K-NN via pgvector cosine distance against the average vector using a literal vector parameter.
+2. Run K-NN via pgvector cosine distance against the average vector, among films that have one of the most frequent genres of the liked items.
 3. Blend in a title-text signal (0.15) and genre-preference signal (0.35) derived from the seed items; the remaining 0.50 is split between embedding similarity and quality rating using the `w1`/`w2` ratio.
 4. Return items + math metadata (score, raw distance, weights used) so the frontend Math View can visualise it.
 
@@ -155,7 +162,7 @@ Computes recommendations from a whole session's worth of liked items, not a sing
 | `id` | UUID path | — | Seed item |
 | `limit` | int query | 20 | Neighbour count |
 
-Returns `VectorSpaceResponse` — a PCA-reduced 2D projection of the seed item and its nearest neighbours, used to render the Math View scatter plot.
+Returns `VectorSpaceResponse` — the films with the highest embedding similarity to the seed, closest first, with a PCA-reduced 2D projection, used to render the Math View scatter plot.
 
 ---
 
@@ -188,6 +195,7 @@ Many-to-many join. Genre names are stored as-is from TMDB (e.g. `"Science Fictio
 | `DB_USERNAME` | Supabase DB username |
 | `DB_PASSWORD` | Supabase DB password |
 | `TMDB_API_TOKEN` | TMDB v4 bearer token |
+| `INGEST_MOVIES` | `true` adds films from TMDB on startup (dev profile only) |
 
 All provided via `.env` file at the project root (read by docker-compose).
 
@@ -197,8 +205,11 @@ All provided via `.env` file at the project root (read by docker-compose).
 
 - **Embeddings at ingestion, not query time** — avoids LLM latency on the hot path. All vectors are pre-computed and stored in `embedding` column.
 - **Native SQL for vector ops** — Spring Data JPA does not understand pgvector operators (`<=>`); all similarity queries use `@Query(nativeQuery = true)`.
-- **`FloatArrayVectorConverter`** — JPA attribute converter that reads the vector as `embedding::text` and writes via `CAST(? AS vector)` to satisfy the pgvector type.
-- **Ingestion runners are dev-only** — `@Profile("dev")` prevents re-ingestion on every production restart.
+- **`embedding` is not mapped in `MediaItem`** — it is 384 numbers per film and listing films does not need it. `MediaItemRepository` reads and writes it with native queries.
+- **Genres load in batches** — `@BatchSize` on `MediaItem.genres` avoids one query per film. `QueryCountTests` guards this.
+- **Untrusted ratings count as 5.0** — 0 means no votes, and 9 or more only appears with a handful of votes (`Ratings`). Storing TMDB's `vote_count` would be a better fix.
+- **The schema lives in `db/schema.sql`** — Hibernate never changes tables. CI checks that the entities match it.
+- **Ingestion is opt-in** — it writes to whatever database `.env` points to, so it only runs with the `dev` profile and `INGEST_MOVIES=true`.
 - **Self-ping keeps the API awake** — `KeepAliveService` calls the public `/health` URL every 10 minutes when `RENDER_EXTERNAL_URL` is set. GitHub's cron runs hours apart in practice, so it is only a fallback that wakes the service if it goes down.
 - **Hidden films** — `HiddenFilms.LIST` is a hand-reviewed list of erotic films. `@SQLRestriction` on `MediaItem` hides them from JPA queries; native queries that pick films must filter with the list themselves. Review the list after a new ingestion.
 - **No auth** — session is ephemeral and lives entirely on the frontend; the backend is stateless.

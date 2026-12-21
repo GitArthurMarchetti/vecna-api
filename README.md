@@ -22,7 +22,8 @@ Every recommendation is backed by a 384-dimensional embedding (`all-MiniLM-L6-v2
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/media` | Paginated catalog, optional `type` filter |
+| `GET` | `/media` | Paginated catalog, by title, rating or genre |
+| `GET` | `/media/genres` | Genre names |
 | `GET` | `/media/search?q=` | Title search |
 | `GET` | `/media/featured` | Daily-seeded featured picks |
 | `GET` | `/recommendations/{id}` | Similar items to a single seed |
@@ -44,13 +45,14 @@ docker compose up --build
 
 Runs on port `8080`. Copy `.env.example` to `.env` and fill in your own Supabase and TMDB credentials.
 
+For a new database, create the tables with `db/schema.sql`, then start once with `INGEST_MOVIES=true` to add films from TMDB.
+
 ## Project structure
 
 ```
 src/main/java/com/arthur/vecna/
   config/       — Spring beans (CORS, WebClient, EmbeddingModel)
   controller/   — REST endpoints
-  converter/    — JPA type converter (float[] ↔ pgvector string)
   dto/          — request/response shapes
   model/        — JPA entities
   repo/         — Spring Data repositories + native pgvector queries

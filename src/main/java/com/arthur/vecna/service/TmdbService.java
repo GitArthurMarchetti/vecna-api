@@ -41,42 +41,6 @@ public class TmdbService {
         this.embeddingService = embeddingService;
     }
 
-    public int fetchAndSavePopularMovies(int pages) {
-        Map<Integer, String> genreMap = fetchGenreMap();
-        log.info("TMDB genre map loaded: {} genres", genreMap.size());
-
-        int saved = 0;
-        for (int page = 1; page <= pages; page++) {
-            TmdbPopularResponse response;
-            try {
-                response = tmdbWebClient.get()
-                        .uri("/movie/popular?language=en-US&page=" + page)
-                        .retrieve()
-                        .bodyToMono(TmdbPopularResponse.class)
-                        .block();
-            } catch (WebClientResponseException e) {
-                log.error("TMDB API error — page {}: status={} body={}", page, e.getStatusCode(), e.getResponseBodyAsString());
-                break;
-            } catch (Exception e) {
-                log.error("Unexpected error fetching page {} from TMDB: {}", page, e.getMessage(), e);
-                break;
-            }
-
-            if (response == null || response.results() == null) {
-                log.warn("Empty response from TMDB on page {}", page);
-                break;
-            }
-
-            for (TmdbMovieResponse movie : response.results()) {
-                if (saveMovie(movie, genreMap)) saved++;
-            }
-
-            log.info("TMDB — page {}/{} processed. Total saved so far: {}", page, pages, saved);
-        }
-
-        return saved;
-    }
-
     /**
      * Ingests movies genre-by-genre via TMDB's /discover endpoint (sorted by popularity),
      * guaranteeing every genre gets its own dedicated pages instead of relying on the
@@ -140,7 +104,7 @@ public class TmdbService {
         String textToEmbed = buildEmbeddingText(genreNames, movie.overview(), movie.title());
 
         try {
-            repository.save(MediaItem.builder()
+            repository.saveWithEmbedding(MediaItem.builder()
                     .externalId(movie.id())
                     .type(MediaType.MOVIE)
                     .title(movie.title())
@@ -151,8 +115,7 @@ public class TmdbService {
                     .rating(movie.voteAverage())
                     .releaseYear(parseYear(movie.releaseDate()))
                     .genres(genres)
-                    .embedding(embeddingService.embed(textToEmbed))
-                    .build());
+                    .build(), embeddingService.embed(textToEmbed));
             return true;
         } catch (Exception e) {
             log.error("Error saving movie '{}' (externalId={}): {}", movie.title(), movie.id(), e.getMessage(), e);

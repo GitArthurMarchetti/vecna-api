@@ -76,10 +76,10 @@ class FeaturedMoviesTests {
     private void save(String title, String summary, double rating, String genreName) {
         Genre genre = genres.findByNameIgnoreCase(genreName)
                 .orElseGet(() -> genres.saveAndFlush(Genre.builder().name(genreName).build()));
-        repository.saveAndFlush(MediaItem.builder()
+        repository.saveWithEmbedding(MediaItem.builder()
                 .type(MediaType.MOVIE).title(title).summary(summary).rating(rating)
                 .posterUrl("https://example.com/poster.jpg").releaseYear(2014)
-                .embedding(new float[384]).genres(Set.of(genre))
-                .build());
+                .genres(Set.of(genre))
+                .build(), new float[384]);
     }
 }

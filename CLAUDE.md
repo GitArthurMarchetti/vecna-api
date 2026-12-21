@@ -24,7 +24,7 @@ docker compose down                # stop
 
 The service runs on **port 8080**. The frontend expects `http://localhost:8080`.
 
-After any Java change, rebuild the Docker image (`docker compose up --build`). The dev profile activates ingestion runners and verbose SQL logging.
+After any Java change, rebuild the Docker image (`docker compose up --build`). The dev profile turns on verbose SQL logging. Films are only ingested with `INGEST_MOVIES=true`.
 
 ## File Structure
 
@@ -32,15 +32,15 @@ After any Java change, rebuild the Docker image (`docker compose up --build`). T
 src/main/java/com/arthur/vecna/
   config/       — Spring beans (CORS, WebClient, EmbeddingModel)
   controller/   — REST endpoints (@RestController)
-  converter/    — JPA type converters (float[] ↔ vector string)
   dto/          — Request/response shapes (no JPA annotations)
   model/        — JPA entities (@Entity)
   repo/         — Spring Data repositories + native SQL queries
   runner/       — @Profile("dev") startup data ingestion
   service/      — Business logic (no HTTP concerns)
+  util/         — PCA, rating rules, vector text format
 src/main/resources/
   application.properties      — production config (env vars)
-  application-dev.properties  — dev overrides (show SQL, ddl-auto=update)
+  application-dev.properties  — dev overrides (show SQL)
 ```
 
 ## Conventions
@@ -81,7 +81,7 @@ embedding <=> other_embedding
 -- Cast a float array literal as vector
 CAST('[0.1, 0.2, ...]' AS vector)
 
--- Read vector as text (for JPA converter)
+-- Read vector as text (see VectorText)
 embedding::text
 
 -- K-NN with a stored vector as reference

@@ -33,7 +33,7 @@ public class RecommendationController {
             @RequestParam(defaultValue = "0.3") double w2) {
         log.info("Searching {} recommendations for id={} w1={} w2={}", limit, id, w1, w2);
         try {
-            List<RecommendationResponse> result = recommendationService.findSimilar(id, limit, w1, w2);
+            List<RecommendationResponse> result = recommendationService.findSimilar(id, clampLimit(limit), w1, w2);
             log.info("Recommendations found: {}", result.size());
             return ResponseEntity.ok(result);
         } catch (IllegalArgumentException e) {
@@ -66,12 +66,16 @@ public class RecommendationController {
             @RequestParam(defaultValue = "20") int limit) {
         log.info("Vector space request for id={} limit={}", id, limit);
         try {
-            return ResponseEntity.ok(recommendationService.getVectorSpace(id, limit));
+            return ResponseEntity.ok(recommendationService.getVectorSpace(id, clampLimit(limit)));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.notFound().build();
         } catch (Exception e) {
             log.error("Error computing vector space for id={}: {}", id, e.getMessage(), e);
             return ResponseEntity.internalServerError().build();
         }
+    }
+
+    private static int clampLimit(int limit) {
+        return Math.max(1, Math.min(limit, 200));
     }
 }
