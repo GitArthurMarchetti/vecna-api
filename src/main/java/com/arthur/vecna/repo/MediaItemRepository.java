@@ -23,22 +23,29 @@ public interface MediaItemRepository extends JpaRepository<MediaItem, UUID> {
     @Query("SELECT m FROM MediaItem m WHERE LOWER(m.title) LIKE LOWER(CONCAT('%', :query, '%')) ORDER BY m.title ASC")
     List<MediaItem> searchByTitle(@Param("query") String query, Pageable pageable);
 
-    // Deterministic daily shuffle: seed = current date string (e.g. "2026-05-10")
+    // Deterministic daily shuffle: seed = current date string (e.g. "2026-05-10").
+    // These films fill the home page hero, so only complete, well-rated, broadly suitable ones
+    // qualify. TMDB does not flag erotic films as adult, hence the genre and word filters.
+    // Ratings above 9 come from obscure films with a handful of votes.
     @Query(value = """
-            SELECT * FROM media_items
-            WHERE type = 'MOVIE' AND embedding IS NOT NULL
-            ORDER BY hashtext(id::text || cast(:seed as varchar))
+            SELECT * FROM media_items m
+            WHERE m.type = 'MOVIE'
+              AND m.embedding IS NOT NULL
+              AND m.poster_url IS NOT NULL
+              AND m.release_year IS NOT NULL
+              AND length(m.summary) >= 60
+              AND m.rating BETWEEN 7 AND 9
+              AND m.title || ' ' || m.summary !~* '\\y(erotica?|sexy?|sexual|sexually|porn|nude|naked|prostitutes?|seduces?|seductive|carnal|lust|hentai)\\y'
+              AND EXISTS (
+                SELECT 1 FROM item_genres ig
+                JOIN genres g ON g.id = ig.genre_id
+                WHERE ig.item_id = m.id
+                  AND g.name IN ('Action', 'Adventure', 'Animation', 'Family', 'Fantasy', 'Science Fiction')
+              )
+            ORDER BY hashtext(m.id::text || cast(:seed as varchar))
             LIMIT :limit
             """, nativeQuery = true)
     List<MediaItem> findFeaturedMovies(@Param("seed") String seed, @Param("limit") int limit);
-
-    @Query(value = """
-            SELECT * FROM media_items
-            WHERE CAST(type AS varchar) = :type AND embedding IS NOT NULL
-            ORDER BY hashtext(id::text || cast(:seed as varchar))
-            LIMIT :limit
-            """, nativeQuery = true)
-    List<MediaItem> findFeaturedByType(@Param("seed") String seed, @Param("type") String type, @Param("limit") int limit);
 
     interface SimilarityResult {
         String getId();

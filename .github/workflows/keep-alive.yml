@@ -1,10 +1,11 @@
 name: Keep backend alive
 
-# /health runs a real query, so each ping keeps both Render and Supabase awake.
+# Fallback only: the API pings itself (KeepAliveService). GitHub runs this hours apart,
+# which is enough to wake the service if it ever goes down.
 
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "17 * * * *"
   workflow_dispatch:
 
 permissions:

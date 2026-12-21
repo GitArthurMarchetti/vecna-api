@@ -2,7 +2,6 @@ package com.arthur.vecna.controller;
 
 import com.arthur.vecna.dto.RecommendationResponse;
 import com.arthur.vecna.model.MediaType;
-import com.arthur.vecna.model.MediaItem;
 import com.arthur.vecna.repo.MediaItemRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -45,11 +44,11 @@ public class MediaController {
     }
 
     @GetMapping("/featured")
-    public List<RecommendationResponse> featured(@RequestParam(required = false) MediaType type) {
+    public List<RecommendationResponse> featured() {
         String seed = LocalDate.now().toString();
-        List<MediaItem> items = (type != null)
-                ? repository.findFeaturedByType(seed, type.name(), 5)
-                : repository.findFeaturedMovies(seed, 5);
-        return items.stream().map(item -> RecommendationResponse.from(item, null)).toList();
+        return repository.findFeaturedMovies(seed, 5)
+                .stream()
+                .map(item -> RecommendationResponse.from(item, null))
+                .toList();
     }
 }
