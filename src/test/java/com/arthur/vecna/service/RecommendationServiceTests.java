@@ -106,6 +106,13 @@ class RecommendationServiceTests {
         assertEquals(6, repository.findBestRated(PageRequest.of(0, 10)).getTotalElements());
     }
 
+    @Test
+    void genresWithoutFilmsAreNotListed() {
+        genres.saveAndFlush(Genre.builder().name("Arcade").build());
+
+        assertEquals(List.of("Cooking", "Space"), repository.findGenresWithFilms());
+    }
+
     private SessionRecommendResponse recommend(Map<String, Double> ratings, double w1, int limit) {
         return service.sessionRecommend(new SessionRecommendRequest(
                 List.of(seed.getId().toString()), ratings, w1, 1 - w1, limit, null));

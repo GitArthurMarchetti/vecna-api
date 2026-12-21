@@ -35,6 +35,9 @@ public interface MediaItemRepository extends JpaRepository<MediaItem, UUID> {
     @Query("SELECT m FROM MediaItem m JOIN m.genres g WHERE LOWER(g.name) = LOWER(:genre)" + Ratings.BEST_FIRST_JPQL)
     Page<MediaItem> findBestRatedByGenre(@Param("genre") String genre, Pageable pageable);
 
+    @Query("SELECT DISTINCT g.name FROM MediaItem m JOIN m.genres g ORDER BY g.name")
+    List<String> findGenresWithFilms();
+
     @Modifying
     @Query(value = "UPDATE media_items SET embedding = CAST(:vector AS vector) WHERE id = :id", nativeQuery = true)
     void updateEmbedding(@Param("id") UUID id, @Param("vector") String vector);
