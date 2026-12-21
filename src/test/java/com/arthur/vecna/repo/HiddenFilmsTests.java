@@ -75,8 +75,8 @@ class HiddenFilmsTests {
     void recommendationsSkipHiddenFilmsAndStillFillTheLimit() {
         assertEquals(2, service.findSimilar(seed.getId(), 2, 0.7, 0.3).size());
         assertEquals(2, service.getVectorSpace(seed.getId(), 2).items().size());
-        assertEquals(2, repository.findSimilarToVector(Arrays.toString(vector(1)), List.of(seed.getId().toString()),
-                null, 0.35, 0.15, 0.35, 0.15, "", 100).stream().filter(r -> !r.getId().equals(seed.getId().toString())).count());
+        assertEquals(2, repository.findSimilarToVector(Arrays.toString(vector(1)), List.of(seed.getId()),
+                List.of(seed.getId()), true, List.of(""), null, 0.35, 0.15, 0.35, 0.15, "", 100).size());
 
         var session = service.sessionRecommend(new SessionRecommendRequest(
                 List.of(seed.getId().toString()), Map.of(), 0.7, 0.3, 10, null));
@@ -95,10 +95,10 @@ class HiddenFilmsTests {
     }
 
     private MediaItem save(int externalId, String title, Integer year) {
-        return repository.saveAndFlush(MediaItem.builder()
+        return repository.saveWithEmbedding(MediaItem.builder()
                 .type(MediaType.MOVIE).externalId(externalId).title(title).releaseYear(year).rating(7.0)
-                .embedding(vector(externalId)).genres(Set.of(genre))
-                .build());
+                .genres(Set.of(genre))
+                .build(), vector(externalId));
     }
 
     private float[] vector(int i) {

@@ -3,13 +3,18 @@ package com.arthur.vecna.repo;
 import com.arthur.vecna.model.HiddenFilms;
 import com.arthur.vecna.model.MediaItem;
 import com.arthur.vecna.model.MediaType;
+import com.arthur.vecna.util.Ratings;
+import com.arthur.vecna.util.VectorText;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -21,9 +26,26 @@ public interface MediaItemRepository extends JpaRepository<MediaItem, UUID> {
             nativeQuery = true)
     boolean existsMovie(@Param("externalId") Integer externalId);
 
-    boolean existsByType(MediaType type);
 
     Page<MediaItem> findByType(MediaType type, Pageable pageable);
+
+    @Query("SELECT m FROM MediaItem m" + Ratings.BEST_FIRST_JPQL)
+    Page<MediaItem> findBestRated(Pageable pageable);
+
+    @Query("SELECT m FROM MediaItem m JOIN m.genres g WHERE LOWER(g.name) = LOWER(:genre)" + Ratings.BEST_FIRST_JPQL)
+    Page<MediaItem> findBestRatedByGenre(@Param("genre") String genre, Pageable pageable);
+
+    @Modifying
+    @Query(value = "UPDATE media_items SET embedding = CAST(:vector AS vector) WHERE id = :id", nativeQuery = true)
+    void updateEmbedding(@Param("id") UUID id, @Param("vector") String vector);
+
+    // In one transaction: a film saved without its embedding would never be recommended or retried.
+    @Transactional
+    default MediaItem saveWithEmbedding(MediaItem item, float[] embedding) {
+        MediaItem saved = saveAndFlush(item);
+        if (embedding != null) updateEmbedding(saved.getId(), VectorText.format(embedding));
+        return saved;
+    }
 
     @Query("SELECT m FROM MediaItem m WHERE LOWER(m.title) LIKE LOWER(CONCAT('%', :query, '%')) ORDER BY m.title ASC")
     List<MediaItem> searchByTitle(@Param("query") String query, Pageable pageable);
@@ -58,12 +80,37 @@ public interface MediaItemRepository extends JpaRepository<MediaItem, UUID> {
         Double getSimilarity();
     }
 
+    interface EmbeddingResult {
+        String getId();
+        String getEmbedding();
+    }
+
+    interface NeighborResult extends SimilarityResult, EmbeddingResult {
+        @Override
+        String getId();
+    }
+
     @Query(value = """
-            SELECT m.id::text, m.embedding::text
+            SELECT m.id::text AS id, m.embedding::text AS embedding
             FROM media_items m
-            WHERE m.id::text IN :ids AND m.embedding IS NOT NULL
+            WHERE m.id IN :ids AND m.embedding IS NOT NULL
             """, nativeQuery = true)
-    List<Object[]> findRawEmbeddings(@Param("ids") List<String> ids);
+    List<EmbeddingResult> findEmbeddings(@Param("ids") Collection<UUID> ids);
+
+    // The seed itself comes first, with similarity 1.
+    @Query(value = """
+            SELECT m.id::text AS id,
+                   (1.0 - (m.embedding <=> ref.embedding))::double precision AS similarity,
+                   m.embedding::text AS embedding
+            FROM media_items m
+            CROSS JOIN (SELECT id, embedding FROM media_items WHERE id = :id) AS ref
+            WHERE m.embedding IS NOT NULL
+              AND ref.embedding IS NOT NULL
+              AND (m.title, COALESCE(m.release_year, 0)) NOT IN """ + HiddenFilms.LIST + """
+            ORDER BY (m.id = ref.id) DESC, m.embedding <=> ref.embedding
+            LIMIT :limit + 1
+            """, nativeQuery = true)
+    List<NeighborResult> findSeedAndNeighbors(@Param("id") UUID id, @Param("limit") int limit);
 
     // embWeight + qualWeight + 0.10 (title) + 0.20 (genre) should sum to 1.0
     @Query(value = """
@@ -90,7 +137,8 @@ public interface MediaItemRepository extends JpaRepository<MediaItem, UUID> {
               AND (m.title, COALESCE(m.release_year, 0)) NOT IN """ + HiddenFilms.LIST + """
             ORDER BY
               (m.embedding <=> ref.embedding) * :embWeight
-              + (1.0 - LEAST(COALESCE(m.rating, 5.0), 10.0) / 10.0) * :qualWeight
+              + (1.0 - """ + Ratings.SQL + """
+               / 10.0) * :qualWeight
               + (1.0 - LEAST(ts_rank(
                     to_tsvector('simple', lower(m.title)),
                     plainto_tsquery('simple', lower(ref.title))
@@ -110,7 +158,7 @@ public interface MediaItemRepository extends JpaRepository<MediaItem, UUID> {
                 -- Action appearing in 3 items scores 3×, Romance in 1 item scores 1×.
                 SELECT genre_id, COUNT(*)::float AS freq
                 FROM item_genres
-                WHERE item_id::text IN :genreSeedIds
+                WHERE item_id IN :genreSeedIds
                 GROUP BY genre_id
             ),
             session_genre_total AS (
@@ -130,10 +178,17 @@ public interface MediaItemRepository extends JpaRepository<MediaItem, UUID> {
             CROSS JOIN session_genre_total
             WHERE m.embedding IS NOT NULL
               AND (:filterType IS NULL OR CAST(m.type AS varchar) = :filterType)
+              AND m.id NOT IN :excludedIds
+              AND (:anyGenre OR EXISTS (
+                SELECT 1 FROM item_genres ig
+                JOIN genres g ON g.id = ig.genre_id
+                WHERE ig.item_id = m.id AND g.name IN :requiredGenres
+              ))
               AND (m.title, COALESCE(m.release_year, 0)) NOT IN """ + HiddenFilms.LIST + """
             ORDER BY
               (m.embedding <=> CAST(:vector AS vector)) * :embWeight
-              + (1.0 - LEAST(COALESCE(m.rating, 5.0), 10.0) / 10.0) * :qualWeight
+              + (1.0 - """ + Ratings.SQL + """
+               / 10.0) * :qualWeight
               + (1.0 - COALESCE(
                     cgf.weighted_shared / NULLIF(session_genre_total.total, 0),
                     0
@@ -148,7 +203,10 @@ public interface MediaItemRepository extends JpaRepository<MediaItem, UUID> {
             """, nativeQuery = true)
     List<SimilarityResult> findSimilarToVector(
             @Param("vector") String vector,
-            @Param("genreSeedIds") List<String> genreSeedIds,
+            @Param("genreSeedIds") Collection<UUID> genreSeedIds,
+            @Param("excludedIds") Collection<UUID> excludedIds,
+            @Param("anyGenre") boolean anyGenre,
+            @Param("requiredGenres") Collection<String> requiredGenres,
             @Param("filterType") String filterType,
             @Param("embWeight") double embWeight,
             @Param("qualWeight") double qualWeight,

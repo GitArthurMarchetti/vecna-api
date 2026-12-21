@@ -55,8 +55,8 @@ class QueryCountTests {
             float[] vector = new float[384];
             vector[0] = 1;
             vector[i + 1] = 0.5f;
-            seed = repository.saveAndFlush(MediaItem.builder().type(MediaType.MOVIE).title("Film " + i)
-                    .rating(7.0).releaseYear(2000).embedding(vector).genres(Set.of(genre)).build());
+            seed = repository.saveWithEmbedding(MediaItem.builder().type(MediaType.MOVIE).title("Film " + i)
+                    .rating(7.0).releaseYear(2000).genres(Set.of(genre)).build(), vector);
         }
         entityManager.clear();
         statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
